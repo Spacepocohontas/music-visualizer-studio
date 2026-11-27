@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Pulse // Music Visualizer & DJ Studio</title>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --panel: #12121a;
+    --accent: #ff2d6a;
+    --accent2: #00f0ff;
+    --text: #e8e8f0;
+    --muted: #6b6b80;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  header {
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid #1e1e2a;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(90deg, #0f0f18, #1a0a14);
+  }
+  header h1 {
+    font-size: 1.25rem;
+    letter-spacing: 0.08em;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 280px 1fr 300px;
+    gap: 1rem;
+    padding: 1rem;
+    max-width: 1600px;
+    margin: 0 auto;
+    height: calc(100vh - 64px);
+  }
+  @media (max-width: 1100px) {
+    .layout { grid-template-columns: 1fr; height: auto; }
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid #1e1e2a;
+    border-radius: 12px;
+    padding: 1rem;
+    overflow-y: auto;
+  }
+  .panel h2 {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    margin-bottom: 0.75rem;
+  }
+  #vizCanvas {
+    width: 100%;
+    height: 420px;
+    background: #050508;
+    border-radius: 8px;
+    display: block;
+    cursor: crosshair;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    align-items: center;
+  }
+  button, .btn {
+    background: #1a1a28;
+    border: 1px solid #2a2a3a;
+    color: var(--text);
+    padding: 0.5rem 0.9rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: all 0.15s;
+  }
+  button:hover, .btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  button.primary {
+    background: linear-gradient(135deg, #ff2d6a, #c4004a);
+    border: none;
+    color: white;
+  }
+  button.danger {
+    background: #2a0a12;
+    border-color: #5a1a2a;
+    color: #ff6b8a;
+  }
+  input[type="file"] { display: none; }
+  .file-label {
+    display: inline-block;
+    padding: 0.5rem 0.9rem;
+    background: #1a1a28;
+    border: 1px dashed #3a3a4a;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+  .file-label:hover { border-color: var(--accent2); }
+  textarea, input[type="text"], select {
+    width: 100%;
+    background: #0d0d14;
+    border: 1px solid #2a2a3a;
+    color: var(--text);
+    padding: 0.6rem;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    margin-bottom: 0.5rem;
+  }
+  textarea { min-height: 80px; resize: vertical; }
+  .status {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-top: 0.5rem;
+  }
+  .project-list {
+    list-style: none;
+  }
+  .project-list li {
+    padding: 0.5rem;
+    border-bottom: 1px solid #1e1e2a;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .project-list li:hover { background: #1a1a28; }
+  .vis-mode {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+  }
+  .vis-mode button.active {
+    border-color: var(--accent2);
+    color: var(--accent2);
+  }
+  #timeDisplay { font-variant-numeric: tabular-nums; }
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.4rem 0;
+    font-size: 0.85rem;
+  }
+  input[type="range"] { flex: 1; }
+  .log {
+    font-size: 0.75rem;
+    color: var(--muted);
+    max-height: 120px;
+    overflow-y: auto;
+    font-family: monospace;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>NEON PULSE // VISUALIZER + DJ STUDIO</h1>
+  <div class="status" id="headerStatus">Ready</div>
+</header>
+
+<div class="layout">
+  <!-- Left: Media & Projects -->
+  <div class="panel">
+    <h2>Media</h2>
+    <label class="file-label" for="audioInput">Upload Audio / Video</label>
+    <input type="file" id="audioInput" accept="audio/*,video/*" multiple>
+    <div class="status" id="fileInfo">No file loaded</div>
+    
+    <div class="controls" style="margin-top:1rem">
+      <button id="playBtn" class="primary">Play</button>
+      <button id="pauseBtn">Pause</button>
+      <button id="stopBtn">Stop</button>
+    </div>
+    <div class="slider-row">
+      <span>Vol</span>
+      <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8">
+    </div>
+    <div class="slider-row">
+      <span id="timeDisplay">0:00 / 0:00</span>
+    </div>
+    <input type="range" id="seek" min="0" max="100" value="0" style="width:100%">
+
+    <h2 style="margin-top:1.5rem">Audio Overlay</h2>
+    <label class="file-label" for="overlayInput">Add / Replace Track</label>
+    <input type="file" id="overlayInput" accept="audio/*">
+    <div class="controls">
+      <button id="muteOriginal">Mute Original</button>
+      <button id="unmuteOriginal">Unmute</button>
+    </div>
+    <div class="status" id="overlayInfo">No overlay</div>
+
+    <h2 style="margin-top:1.5rem">Projects</h2>
+    <input type="text" id="projectName" placeholder="Project name...">
+    <div class="controls">
+      <button id="saveProject" class="primary">Save Project</button>
+      <button id="newProject">New</button>
+    </div>
+    <ul class="project-list" id="projectList"></ul>
+  </div>
+
+  <!-- Center: Visualizer -->
+  <div class="panel" style="display:flex;flex-direction:column">
+    <h2>Live Visualizer</h2>
+    <div class="vis-mode">
+      <button data-mode="bars" class="active">Bars</button>
+      <button data-mode="wave">Wave</button>
+      <button data-mode="circular">Circular</button>
+      <button data-mode="particles">Particles</button>
+      <button data-mode="glitch">Glitch</button>
+      <button data-mode="prompt">Prompt AI</button>
+    </div>
+    <canvas id="vizCanvas"></canvas>
+    <div class="controls">
+      <button id="recordBtn" class="danger">● Record Visualization</button>
+      <button id="stopRecordBtn" disabled>Stop & Download</button>
+      <span class="status" id="recStatus"></span>
+    </div>
+    <div class="status">Tip: Record captures the canvas + current audio mix. Works best in Chrome/Edge.</div>
+  </div>
+
+  <!-- Right: Prompt & Generate -->
+  <div class="panel">
+    <h2>Prompt / AI Mode</h2>
+    <textarea id="promptInput" placeholder="Describe the visual mood, colors, motion, story... e.g. 'dark neon rain over a gothic city, pulsing with the bass, red lightning on drops'"></textarea>
+    <button id="applyPrompt" class="primary" style="width:100%">Apply Prompt Style</button>
+    
+    <h2 style="margin-top:1.5rem">Generate Multiple</h2>
+    <div class="status">Creates several short style variations (procedural). Full Sora/Veo-style gen needs external API keys.</div>
+    <button id="genMulti" style="width:100%;margin-top:0.5rem">Generate 3 Variations</button>
+    <div id="genResults" style="margin-top:0.75rem"></div>
+
+    <h2 style="margin-top:1.5rem">Activity Log</h2>
+    <div class="log" id="activityLog"></div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('vizCanvas');
+const ctx = canvas.getContext('2d');
+let audioCtx, analyser, source, gainNode, overlaySource, overlayGain;
+let audioEl = new Audio();
+let overlayEl = new Audio();
+let dataArray, bufferLength;
+let isPlaying = false;
+let currentMode = 'bars';
+let mediaRecorder, recordedChunks = [];
+let promptStyle = { hue: 320, intensity: 1, particles: 80, glitch: 0.1, theme: 'neon' };
+let animationId;
+let projects = JSON.parse(localStorage.getItem('np_projects') || '[]');
+let activity = JSON.parse(localStorage.getItem('np_activity') || '[]');
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  activity.unshift(`[${t}] ${msg}`);
+  if (activity.length > 50) activity.pop();
+  localStorage.setItem('np_activity', JSON.stringify(activity));
+  document.getElementById('activityLog').innerHTML = activity.slice(0, 12).join('<br>');
+}
+
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * devicePixelRatio;
+  canvas.height = rect.height * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  bufferLength = analyser.frequencyBinCount;
+  dataArray = new Uint8Array(bufferLength);
+  gainNode = audioCtx.createGain();
+  gainNode.gain.value = 0.8;
+  gainNode.connect(analyser);
+  analyser.connect(audioCtx.destination);
+}
+
+function connectMedia(el, isOverlay = false) {
+  initAudio();
+  const mediaSource = audioCtx.createMediaElementSource(el);
+  if (isOverlay) {
+    if (overlaySource) try { overlaySource.disconnect(); } catch(e){}
+    overlayGain = audioCtx.createGain();
+    overlayGain.gain.value = 0.8;
+    mediaSource.connect(overlayGain);
+    overlayGain.connect(analyser);
+    overlaySource = mediaSource;
+  } else {
+    if (source) try { source.disconnect(); } catch(e){}
+    mediaSource.connect(gainNode);
+    source = mediaSource;
+  }
+}
+
+document.getElementById('audioInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  audioEl.src = url;
+  audioEl.crossOrigin = 'anonymous';
+  connectMedia(audioEl);
+  document.getElementById('fileInfo').textContent = file.name + ' (' + (file.size/1024/1024).toFixed(1) + ' MB)';
+  log('Loaded media: ' + file.name);
+  updateDuration();
+});
+
+document.getElementById('overlayInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  overlayEl.src = url;
+  overlayEl.crossOrigin = 'anonymous';
+  connectMedia(overlayEl, true);
+  document.getElementById('overlayInfo').textContent = 'Overlay: ' + file.name;
+  log('Overlay track: ' + file.name);
+});
+
+document.getElementById('muteOriginal').onclick = () => {
+  if (gainNode) gainNode.gain.value = 0;
+  log('Original audio muted');
+};
+document.getElementById('unmuteOriginal').onclick = () => {
+  if (gainNode) gainNode.gain.value = document.getElementById('volume').value;
+  log('Original audio unmuted');
+};
+
+document.getElementById('volume').oninput = (e) => {
+  if (gainNode) gainNode.gain.value = e.target.value;
+};
+
+document.getElementById('playBtn').onclick = async () => {
+  initAudio();
+  if (audioCtx.state === 'suspended') await audioCtx.resume();
+  audioEl.play();
+  if (overlayEl.src) overlayEl.play();
+  isPlaying = true;
+  animate();
+  log('Playback started');
+};
+document.getElementById('pauseBtn').onclick = () => {
+  audioEl.pause();
+  overlayEl.pause();
+  isPlaying = false;
+  log('Paused');
+};
+document.getElementById('stopBtn').onclick = () => {
+  audioEl.pause();
+  overlayEl.pause();
+  audioEl.currentTime = 0;
+  overlayEl.currentTime = 0;
+  isPlaying = false;
+  cancelAnimationFrame(animationId);
+  clearViz();
+  log('Stopped');
+};
+
+function updateDuration() {
+  const seek = document.getElementById('seek');
+  const disp = document.getElementById('timeDisplay');
+  const fmt = (s) => {
+    if (!isFinite(s)) return '0:00';
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60).toString().padStart(2, '0');
+    return m + ':' + sec;
+  };
+  const tick = () => {
+    seek.value = audioEl.duration ? (audioEl.currentTime / audioEl.duration) * 100 : 0;
+    disp.textContent = fmt(audioEl.currentTime) + ' / ' + fmt(audioEl.duration);
+    if (isPlaying) requestAnimationFrame(tick);
+  };
+  tick();
+}
+document.getElementById('seek').oninput = (e) => {
+  if (audioEl.duration) {
+    audioEl.currentTime = (e.target.value / 100) * audioEl.duration;
+    if (overlayEl.src) overlayEl.currentTime = audioEl.currentTime;
+  }
+};
+
+// Visual modes
+document.querySelectorAll('.vis-mode button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.vis-mode button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentMode = btn.dataset.mode;
+    log('Visualizer mode: ' + currentMode);
+  };
+});
+
+function clearViz() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  ctx.fillStyle = '#050508';
+  ctx.fillRect(0, 0, w, h);
+}
+
+function drawBars(w, h) {
+  analyser.getByteFrequencyData(dataArray);
+  ctx.fillStyle = 'rgba(5,5,8,0.25)';
+  ctx.fillRect(0, 0, w, h);
+  const barW = (w / bufferLength) * 2.2;
+  let x = 0;
+  for (let i = 0; i < bufferLength; i++) {
+    const barH = (dataArray[i] / 255) * h * 0.85;
+    const hue = (promptStyle.hue + i * 2) % 360;
+    ctx.fillStyle = `hsl(${hue}, 90%, ${40 + dataArray[i]/5}%)`;
+    ctx.fillRect(x, h - barH, barW - 1, barH);
+    x += barW;
+  }
+}
+
+function drawWave(w, h) {
+  analyser.getByteTimeDomainData(dataArray);
+  ctx.fillStyle = 'rgba(5,5,8,0.2)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.beginPath();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = `hsl(${promptStyle.hue}, 100%, 60%)`;
+  const slice = w / bufferLength;
+  let x = 0;
+  for (let i = 0; i < bufferLength; i++) {
+    const v = dataArray[i] / 128.0;
+    const y = v * h / 2;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+    x += slice;
+  }
+  ctx.stroke();
+}
+
+function drawCircular(w, h) {
+  analyser.getByteFrequencyData(dataArray);
+  ctx.fillStyle = 'rgba(5,5,8,0.3)';
+  ctx.fillRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2;
+  const radius = Math.min(w, h) * 0.25;
+  for (let i = 0; i < bufferLength; i++) {
+    const angle = (i / bufferLength) * Math.PI * 2;
+    const len = radius + (dataArray[i] / 255) * radius * 1.8;
+    const x1 = cx + Math.cos(angle) * radius;
+    const y1 = cy + Math.sin(angle) * radius;
+    const x2 = cx + Math.cos(angle) * len;
+    const y2 = cy + Math.sin(angle) * len;
+    ctx.strokeStyle = `hsla(${(promptStyle.hue + i * 3) % 360}, 90%, 55%, 0.8)`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+}
+
+let particles = [];
+function initParticles() {
+  particles = [];
+  for (let i = 0; i < promptStyle.particles; i++) {
+    particles.push({
+      x: Math.random() * canvas.clientWidth,
+      y: Math.random() * canvas.clientHeight,
+      vx: (Math.random() - 0.5) * 2,
+      vy: (Math.random() - 0.5) * 2,
+      size: Math.random() * 3 + 1
+    });
+  }
+}
+initParticles();
+
+function drawParticles(w, h) {
+  analyser.getByteFrequencyData(dataArray);
+  const energy = dataArray.reduce((a, b) => a + b, 0) / bufferLength / 255;
+  ctx.fillStyle = 'rgba(5,5,8,0.15)';
+  ctx.fillRect(0, 0, w, h);
+  particles.forEach(p => {
+    p.x += p.vx * (1 + energy * 4);
+    p.y += p.vy * (1 + energy * 4);
+    if (p.x < 0 || p.x > w) p.vx *= -1;
+    if (p.y < 0 || p.y > h) p.vy *= -1;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * (1 + energy), 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${promptStyle.hue + energy * 60}, 100%, 60%, ${0.4 + energy})`;
+    ctx.fill();
+  });
+}
+
+function drawGlitch(w, h) {
+  analyser.getByteFrequencyData(dataArray);
+  const energy = dataArray[4] / 255;
+  ctx.fillStyle = 'rgba(5,5,8,0.4)';
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 12; i++) {
+    const y = Math.random() * h;
+    const hh = 4 + Math.random() * 20 * energy;
+    ctx.fillStyle = `hsla(${promptStyle.hue}, 100%, 50%, ${0.3 + energy})`;
+    ctx.fillRect(0, y, w, hh);
+    if (Math.random() < promptStyle.glitch + energy * 0.3) {
+      ctx.fillStyle = `hsla(${(promptStyle.hue + 180) % 360}, 100%, 60%, 0.5)`;
+      ctx.fillRect(Math.random() * w * 0.3, y, w * 0.4, hh);
+    }
+  }
+  drawBars(w, h * 0.4);
+}
+
+function drawPrompt(w, h) {
+  if (promptStyle.theme === 'glitch') drawGlitch(w, h);
+  else if (promptStyle.theme === 'wave') drawWave(w, h);
+  else {
+    drawParticles(w, h);
+    analyser.getByteFrequencyData(dataArray);
+    const energy = dataArray[2] / 255;
+    ctx.font = `${16 + energy * 24}px sans-serif`;
+    ctx.fillStyle = `hsla(${promptStyle.hue}, 100%, 70%, 0.7)`;
+    ctx.textAlign = 'center';
+    const words = (document.getElementById('promptInput').value || 'NEON PULSE').slice(0, 40);
+    ctx.fillText(words, w / 2, h / 2);
+  }
+}
+
+function animate() {
+  if (!isPlaying && !mediaRecorder) return;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (analyser) {
+    switch (currentMode) {
+      case 'bars': drawBars(w, h); break;
+      case 'wave': drawWave(w, h); break;
+      case 'circular': drawCircular(w, h); break;
+      case 'particles': drawParticles(w, h); break;
+      case 'glitch': drawGlitch(w, h); break;
+      case 'prompt': drawPrompt(w, h); break;
+    }
+  }
+  animationId = requestAnimationFrame(animate);
+  updateDuration();
+}
+
+// Record
+document.getElementById('recordBtn').onclick = () => {
+  recordedChunks = [];
+  const stream = canvas.captureStream(30);
+  try {
+    const dest = audioCtx.createMediaStreamDestination();
+    analyser.connect(dest);
+    dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+  } catch (e) { console.warn('Audio mix for record limited', e); }
+  mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+  mediaRecorder.ondataavailable = e => { if (e.data.size) recordedChunks.push(e.data); };
+  mediaRecorder.onstop = () => {
+    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'neon-pulse-viz-' + Date.now() + '.webm';
+    a.click();
+    log('Visualization recorded & downloaded');
+    document.getElementById('recStatus').textContent = 'Downloaded';
+  };
+  mediaRecorder.start(100);
+  document.getElementById('recordBtn').disabled = true;
+  document.getElementById('stopRecordBtn').disabled = false;
+  document.getElementById('recStatus').textContent = 'Recording…';
+  if (!isPlaying) { isPlaying = true; animate(); }
+  log('Started recording visualization');
+};
+document.getElementById('stopRecordBtn').onclick = () => {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  document.getElementById('recordBtn').disabled = false;
+  document.getElementById('stopRecordBtn').disabled = true;
+};
+
+// Prompt
+document.getElementById('applyPrompt').onclick = () => {
+  const p = document.getElementById('promptInput').value.toLowerCase();
+  if (p.includes('red') || p.includes('blood') || p.includes('crimson')) promptStyle.hue = 0;
+  else if (p.includes('blue') || p.includes('cyan') || p.includes('ice')) promptStyle.hue = 190;
+  else if (p.includes('purple') || p.includes('violet') || p.includes('goth')) promptStyle.hue = 280;
+  else if (p.includes('green') || p.includes('matrix')) promptStyle.hue = 120;
+  else promptStyle.hue = 320;
+  if (p.includes('glitch') || p.includes('corrupt')) { promptStyle.theme = 'glitch'; promptStyle.glitch = 0.4; }
+  else if (p.includes('wave') || p.includes('liquid')) promptStyle.theme = 'wave';
+  else promptStyle.theme = 'neon';
+  promptStyle.intensity = p.includes('intense') || p.includes('hard') ? 1.5 : 1;
+  promptStyle.particles = p.includes('dense') || p.includes('swarm') ? 160 : 80;
+  initParticles();
+  currentMode = 'prompt';
+  document.querySelectorAll('.vis-mode button').forEach(b => b.classList.remove('active'));
+  document.querySelector('[data-mode="prompt"]').classList.add('active');
+  log('Prompt style applied: ' + promptStyle.theme + ' / hue ' + promptStyle.hue);
+};
+
+// Multi gen (procedural variations)
+document.getElementById('genMulti').onclick = () => {
+  const base = document.getElementById('promptInput').value || 'neon pulse';
+  const results = document.getElementById('genResults');
+  results.innerHTML = '';
+  const variations = [
+    { name: 'Var A – Dark Bass', hue: 320, theme: 'glitch' },
+    { name: 'Var B – Cyan Drift', hue: 185, theme: 'wave' },
+    { name: 'Var C – Particle Storm', hue: 280, theme: 'neon' }
+  ];
+  variations.forEach((v, i) => {
+    const div = document.createElement('div');
+    div.style.cssText = 'padding:0.4rem;margin:0.3rem 0;background:#1a1a28;border-radius:4px;font-size:0.8rem;cursor:pointer';
+    div.textContent = v.name;
+    div.onclick = () => {
+      promptStyle.hue = v.hue;
+      promptStyle.theme = v.theme;
+      currentMode = 'prompt';
+      initParticles();
+      log('Loaded variation: ' + v.name);
+    };
+    results.appendChild(div);
+  });
+  log('Generated 3 procedural variations');
+};
+
+// Projects
+function renderProjects() {
+  const ul = document.getElementById('projectList');
+  ul.innerHTML = '';
+  projects.forEach((p, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${p.name}</span><button data-i="${i}" style="padding:2px 6px;font-size:0.7rem">×</button>`;
+    li.querySelector('span').onclick = () => {
+      document.getElementById('promptInput').value = p.prompt || '';
+      promptStyle = p.style || promptStyle;
+      log('Loaded project: ' + p.name);
+    };
+    li.querySelector('button').onclick = (e) => {
+      e.stopPropagation();
+      projects.splice(i, 1);
+      localStorage.setItem('np_projects', JSON.stringify(projects));
+      renderProjects();
+      log('Deleted project');
+    };
+    ul.appendChild(li);
+  });
+}
+renderProjects();
+document.getElementById('activityLog').innerHTML = activity.slice(0, 12).join('<br>');
+
+document.getElementById('saveProject').onclick = () => {
+  const name = document.getElementById('projectName').value.trim() || 'Untitled ' + new Date().toLocaleString();
+  projects.unshift({
+    name,
+    prompt: document.getElementById('promptInput').value,
+    style: { ...promptStyle },
+    mode: currentMode,
+    saved: Date.now()
+  });
+  localStorage.setItem('np_projects', JSON.stringify(projects));
+  renderProjects();
+  log('Project saved: ' + name);
+};
+document.getElementById('newProject').onclick = () => {
+  document.getElementById('projectName').value = '';
+  document.getElementById('promptInput').value = '';
+  log('New project started');
+};
+
+log('Neon Pulse studio ready');
+</script>
+</body>
+</html>
